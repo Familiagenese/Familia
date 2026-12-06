@@ -1,0 +1,6 @@
+{
+  "name": "Olar",
+  "description": "Aplicativo gamificado para rotina de casa, finanças e metas em casal com navegação por teclado e banco de dados.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

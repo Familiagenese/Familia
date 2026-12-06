@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Configuracao compartilhada do casal no Olar, perfis dos parceiros, preferencias de som/teclado e penalidades de atividade.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "coupleName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "partnerAName": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "partnerBName": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "partnerAUsername": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "partnerBUsername": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "partnerAPin": { "type": "string", "maxLength": 20 },
+        "partnerBPin": { "type": "string", "maxLength": 20 },
+        "soundEnabled": { "type": "boolean" },
+        "keyboardHintsEnabled": { "type": "boolean" },
+        "monthlyBudgetLimit": { "type": "number" },
+        "awardsTitle": { "type": "string", "maxLength": 80 },
+        "statusLabel1": { "type": "string", "maxLength": 30 },
+        "statusLabel2": { "type": "string", "maxLength": 30 },
+        "statusLabel3": { "type": "string", "maxLength": 30 },
+        "statusLabel4": { "type": "string", "maxLength": 30 },
+        "statusLabel5": { "type": "string", "maxLength": 30 },
+        "partnerAMissesCasa": { "type": "number" },
+        "partnerAMissesTrabalho": { "type": "number" },
+        "partnerAMissesEstudo": { "type": "number" },
+        "partnerAMissesFisico": { "type": "number" },
+        "partnerBMissesCasa": { "type": "number" },
+        "partnerBMissesTrabalho": { "type": "number" },
+        "partnerBMissesEstudo": { "type": "number" },
+        "partnerBMissesFisico": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "coupleName",
+        "partnerAName",
+        "partnerBName",
+        "partnerAUsername",
+        "partnerBUsername",
+        "soundEnabled",
+        "keyboardHintsEnabled",
+        "monthlyBudgetLimit",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Mission": {
+      "title": "Mission",
+      "description": "Missao ou tarefa do casal com categoria, subcategoria, frequencia e janela de exibicao.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "category": { "type": "string", "enum": ["casa", "trabalho", "estudo", "fisico", "outros"] },
+        "subCategory": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "frequency": { "type": "string", "enum": ["unica", "diaria", "semanal", "mensal", "anual"] },
+        "activeStartDate": { "type": "string", "maxLength": 20 },
+        "activeEndDate": { "type": "string", "maxLength": 20 },
+        "assignedTo": { "type": "string", "enum": ["partnerA", "partnerB", "ambos"] },
+        "completed": { "type": "boolean" },
+        "completedBy": { "type": "string", "enum": ["partnerA", "partnerB", ""] },
+        "points": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "category",
+        "subCategory",
+        "frequency",
+        "activeStartDate",
+        "activeEndDate",
+        "assignedTo",
+        "completed",
+        "completedBy",
+        "points",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Registro financeiro de ganho ou gasto do casal com categoria, data e data de pagamento.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["ganho", "gasto"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 20 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "isPaid": { "type": "boolean" },
+        "paidBy": { "type": "string", "enum": ["partnerA", "partnerB", "casal"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "type",
+        "title",
+        "category",
+        "amount",
+        "date",
+        "paymentDate",
+        "isPaid",
+        "paidBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Award": {
+      "title": "Award",
+      "description": "Premio ou insignia conquistada na competicao saudavel do casal.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 240 },
+        "winner": { "type": "string", "enum": ["partnerA", "partnerB", "empate"] },
+        "pointsBonus": { "type": "number" },
+        "category": { "type": "string", "maxLength": 60 },
+        "awardedAt": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "winner",
+        "pointsBonus",
+        "category",
+        "awardedAt",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Configuracao e estado principal do casal."
+    },
+    "/workspaces/{workspaceId}/missions/{missionId}": {
+      "schema": { "$ref": "#/entities/Mission" },
+      "description": "Missoes da rotina do casal."
+    },
+    "/workspaces/{workspaceId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Lancamentos financeiros de ganhos e gastos."
+    },
+    "/workspaces/{workspaceId}/awards/{awardId}": {
+      "schema": { "$ref": "#/entities/Award" },
+      "description": "Premiacoes e insignias do jogo do casal."
+    }
+  }
+}

@@ -1,0 +1,252 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+        && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidWorkspace(data) {
+      return data.keys().hasAll([
+          'ownerId', 'coupleName', 'partnerAName', 'partnerBName',
+          'partnerAUsername', 'partnerBUsername', 'soundEnabled',
+          'keyboardHintsEnabled', 'monthlyBudgetLimit', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'coupleName', 'partnerAName', 'partnerBName',
+          'partnerAUsername', 'partnerBUsername', 'partnerAPin', 'partnerBPin',
+          'soundEnabled', 'keyboardHintsEnabled', 'monthlyBudgetLimit', 'awardsTitle',
+          'statusLabel1', 'statusLabel2', 'statusLabel3', 'statusLabel4', 'statusLabel5',
+          'partnerAMissesCasa', 'partnerAMissesTrabalho', 'partnerAMissesEstudo', 'partnerAMissesFisico',
+          'partnerBMissesCasa', 'partnerBMissesTrabalho', 'partnerBMissesEstudo', 'partnerBMissesFisico',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.coupleName is string && data.coupleName.size() >= 1 && data.coupleName.size() <= 80
+        && data.partnerAName is string && data.partnerAName.size() >= 1 && data.partnerAName.size() <= 50
+        && data.partnerBName is string && data.partnerBName.size() >= 1 && data.partnerBName.size() <= 50
+        && data.partnerAUsername is string && data.partnerAUsername.size() >= 1 && data.partnerAUsername.size() <= 40
+        && data.partnerBUsername is string && data.partnerBUsername.size() >= 1 && data.partnerBUsername.size() <= 40
+        && (!('partnerAPin' in data) || (data.partnerAPin is string && data.partnerAPin.size() <= 20))
+        && (!('partnerBPin' in data) || (data.partnerBPin is string && data.partnerBPin.size() <= 20))
+        && data.soundEnabled is bool
+        && data.keyboardHintsEnabled is bool
+        && (data.monthlyBudgetLimit is int || data.monthlyBudgetLimit is float) && data.monthlyBudgetLimit >= 0 && data.monthlyBudgetLimit <= 10000000
+        && (!('awardsTitle' in data) || (data.awardsTitle is string && data.awardsTitle.size() <= 80))
+        && (!('statusLabel1' in data) || (data.statusLabel1 is string && data.statusLabel1.size() <= 30))
+        && (!('statusLabel2' in data) || (data.statusLabel2 is string && data.statusLabel2.size() <= 30))
+        && (!('statusLabel3' in data) || (data.statusLabel3 is string && data.statusLabel3.size() <= 30))
+        && (!('statusLabel4' in data) || (data.statusLabel4 is string && data.statusLabel4.size() <= 30))
+        && (!('statusLabel5' in data) || (data.statusLabel5 is string && data.statusLabel5.size() <= 30))
+        && (!('partnerAMissesCasa' in data) || (data.partnerAMissesCasa is int && data.partnerAMissesCasa >= 0 && data.partnerAMissesCasa <= 1000))
+        && (!('partnerAMissesTrabalho' in data) || (data.partnerAMissesTrabalho is int && data.partnerAMissesTrabalho >= 0 && data.partnerAMissesTrabalho <= 1000))
+        && (!('partnerAMissesEstudo' in data) || (data.partnerAMissesEstudo is int && data.partnerAMissesEstudo >= 0 && data.partnerAMissesEstudo <= 1000))
+        && (!('partnerAMissesFisico' in data) || (data.partnerAMissesFisico is int && data.partnerAMissesFisico >= 0 && data.partnerAMissesFisico <= 1000))
+        && (!('partnerBMissesCasa' in data) || (data.partnerBMissesCasa is int && data.partnerBMissesCasa >= 0 && data.partnerBMissesCasa <= 1000))
+        && (!('partnerBMissesTrabalho' in data) || (data.partnerBMissesTrabalho is int && data.partnerBMissesTrabalho >= 0 && data.partnerBMissesTrabalho <= 1000))
+        && (!('partnerBMissesEstudo' in data) || (data.partnerBMissesEstudo is int && data.partnerBMissesEstudo >= 0 && data.partnerBMissesEstudo <= 1000))
+        && (!('partnerBMissesFisico' in data) || (data.partnerBMissesFisico is int && data.partnerBMissesFisico >= 0 && data.partnerBMissesFisico <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMission(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'category', 'subCategory', 'frequency',
+          'activeStartDate', 'activeEndDate', 'assignedTo', 'completed',
+          'completedBy', 'points', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'description', 'category', 'subCategory', 'frequency',
+          'activeStartDate', 'activeEndDate', 'assignedTo', 'completed',
+          'completedBy', 'points', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && (!('description' in data) || (data.description is string && data.description.size() <= 400))
+        && data.category in ['casa', 'trabalho', 'estudo', 'fisico', 'outros']
+        && data.subCategory is string && data.subCategory.size() >= 1 && data.subCategory.size() <= 60
+        && data.frequency in ['unica', 'diaria', 'semanal', 'mensal', 'anual']
+        && data.activeStartDate is string && data.activeStartDate.size() <= 20
+        && data.activeEndDate is string && data.activeEndDate.size() <= 20
+        && data.assignedTo in ['partnerA', 'partnerB', 'ambos']
+        && data.completed is bool
+        && data.completedBy in ['partnerA', 'partnerB', '']
+        && (data.points is int || data.points is float) && data.points >= 1 && data.points <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'ownerId', 'type', 'title', 'category', 'amount',
+          'date', 'paymentDate', 'isPaid', 'paidBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'type', 'title', 'category', 'amount',
+          'date', 'paymentDate', 'isPaid', 'paidBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.type in ['ganho', 'gasto']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && (data.amount is int || data.amount is float) && data.amount > 0 && data.amount <= 100000000
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 20
+        && data.paymentDate is string && data.paymentDate.size() <= 20
+        && data.isPaid is bool
+        && data.paidBy in ['partnerA', 'partnerB', 'casal']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAward(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'winner', 'pointsBonus', 'category', 'awardedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'description', 'winner', 'pointsBonus', 'category', 'awardedAt', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && (!('description' in data) || (data.description is string && data.description.size() <= 240))
+        && data.winner in ['partnerA', 'partnerB', 'empate']
+        && (data.pointsBonus is int || data.pointsBonus is float) && data.pointsBonus >= 0 && data.pointsBonus <= 10000
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.awardedAt is string && data.awardedAt.size() >= 1 && data.awardedAt.size() <= 20
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Match Blocks ---
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() && isValidId(workspaceId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(workspaceId)
+        && workspaceId == request.auth.uid
+        && isValidWorkspace(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'coupleName', 'partnerAName', 'partnerBName', 'partnerAUsername', 'partnerBUsername',
+            'partnerAPin', 'partnerBPin', 'soundEnabled', 'keyboardHintsEnabled',
+            'monthlyBudgetLimit', 'awardsTitle',
+            'statusLabel1', 'statusLabel2', 'statusLabel3', 'statusLabel4', 'statusLabel5',
+            'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'partnerAMissesCasa', 'partnerAMissesTrabalho', 'partnerAMissesEstudo', 'partnerAMissesFisico',
+            'partnerBMissesCasa', 'partnerBMissesTrabalho', 'partnerBMissesEstudo', 'partnerBMissesFisico',
+            'updatedAt'
+          ])
+        );
+      allow delete: if isSignedIn() && isValidId(workspaceId) && existing().ownerId == request.auth.uid;
+
+      match /missions/{missionId} {
+        allow get: if isValidId(workspaceId) && isValidId(missionId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isValidId(workspaceId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isValidId(workspaceId)
+          && isValidId(missionId)
+          && isValidMission(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId);
+        allow update: if isSignedIn()
+          && isValidId(workspaceId)
+          && isValidId(missionId)
+          && isValidMission(incoming())
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'completedBy', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'category', 'subCategory', 'frequency',
+              'activeStartDate', 'activeEndDate', 'assignedTo', 'points', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(workspaceId) && isValidId(missionId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /transactions/{transactionId} {
+        allow get: if isValidId(workspaceId) && isValidId(transactionId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isValidId(workspaceId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isValidId(workspaceId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceOwner(workspaceId);
+        allow update: if isSignedIn()
+          && isValidId(workspaceId)
+          && isValidId(transactionId)
+          && isValidTransaction(incoming())
+          && isWorkspaceOwner(workspaceId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['isPaid', 'paymentDate', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'title', 'category', 'amount', 'date', 'paymentDate', 'isPaid', 'paidBy', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(workspaceId) && isValidId(transactionId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /awards/{awardId} {
+        allow get: if isValidId(workspaceId) && isValidId(awardId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow list: if isValidId(workspaceId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isValidId(workspaceId)
+          && isValidId(awardId)
+          && isValidAward(incoming())
+          && incoming().createdAt == request.time
+          && isWorkspaceOwner(workspaceId);
+        allow update: if false;
+        allow delete: if isValidId(workspaceId) && isValidId(awardId) && isWorkspaceOwner(workspaceId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}
