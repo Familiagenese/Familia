@@ -24,6 +24,7 @@ function moveSpatialFocus(direction: 'up' | 'down' | 'left' | 'right') {
       '[data-nav-item="true"]:not([disabled]), button:not([disabled]):not([data-nav-skip="true"]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])'
     )
   ).filter((el) => {
+    if (el.closest('header') || el.dataset.navSkip === 'true') return false;
     const rect = el.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0 && el.offsetParent !== null;
   });
@@ -31,6 +32,16 @@ function moveSpatialFocus(direction: 'up' | 'down' | 'left' | 'right') {
   if (candidates.length === 0) return;
 
   const active = document.activeElement as HTMLElement | null;
+  if (direction === 'left' && active) {
+    const edgeEvent = new CustomEvent('kbd-left-edge', {
+      cancelable: true,
+      bubbles: true,
+    });
+    if (!active.dispatchEvent(edgeEvent)) {
+      return;
+    }
+  }
+
   const activeIdx = active ? candidates.indexOf(active) : -1;
 
   if (activeIdx === -1) {

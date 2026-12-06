@@ -3,6 +3,8 @@ import { LogOut, RotateCcw, Save, Sparkles, Volume2, VolumeX } from 'lucide-reac
 import { useOlar } from '../../context/OlarContext';
 import { DEFAULT_STATUS_LABELS } from '../../types';
 import { soundEngine } from '../../utils/sound';
+import { KeyCap } from '../KeyCap';
+import { RevealBlock } from '../RevealBlock';
 
 export const SettingsView: React.FC = () => {
   const {
@@ -53,8 +55,7 @@ export const SettingsView: React.FC = () => {
     setStatus5(workspace.statusLabel5 || DEFAULT_STATUS_LABELS[4]);
   }, [workspace]);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveConfigNow = async () => {
     await updateWorkspace({
       coupleName,
       partnerAName,
@@ -74,15 +75,70 @@ export const SettingsView: React.FC = () => {
       statusLabel5: status5,
     });
     soundEngine.setEnabled(soundEnabled);
+    soundEngine.playSuccess();
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
   };
 
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await saveConfigNow();
+  };
+
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void saveConfigNow();
+        return;
+      }
+
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = document.activeElement?.tagName.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+      const k = e.key.toLowerCase();
+      if (k === 'm') {
+        e.preventDefault();
+        setSoundEnabled((prev) => {
+          const next = !prev;
+          soundEngine.setEnabled(next);
+          if (next) soundEngine.playSelect();
+          return next;
+        });
+      } else if (k === 'k') {
+        e.preventDefault();
+        soundEngine.playSelect();
+        setKeyboardHintsEnabled((v) => !v);
+      } else if (k === '1') {
+        e.preventDefault();
+        soundEngine.playSelect();
+        setActivePartner('partnerA');
+      } else if (k === '2') {
+        e.preventDefault();
+        soundEngine.playSelect();
+        setActivePartner('partnerB');
+      } else if (k === 'r') {
+        e.preventDefault();
+        setStatus1(DEFAULT_STATUS_LABELS[0]);
+        setStatus2(DEFAULT_STATUS_LABELS[1]);
+        setStatus3(DEFAULT_STATUS_LABELS[2]);
+        setStatus4(DEFAULT_STATUS_LABELS[3]);
+        setStatus5(DEFAULT_STATUS_LABELS[4]);
+        soundEngine.playSelect();
+      }
+    };
+
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  });
+
   return (
     <div className="max-w-[1060px] mx-auto px-4 sm:px-6 py-8 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#252b5c] pb-5">
+      <RevealBlock order={0}>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/15 pb-5">
         <div>
-          <p className="text-xs font-medium text-[#8b93cc]">
+          <p className="text-xs font-medium text-[#9fa7de]">
             Preferências do casal, áudio, acesso e rótulos
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight mt-1">
@@ -97,16 +153,18 @@ export const SettingsView: React.FC = () => {
             soundEngine.playSelect();
             logoutApp();
           }}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-[#1c2150] hover:bg-rose-950/60 border border-[#323a75] hover:border-rose-400/50 text-xs font-semibold text-rose-200 transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-[#1c2150]/80 hover:bg-rose-950/60 border border-white/15 hover:border-rose-400/50 text-xs font-semibold text-rose-200 transition-colors cursor-pointer whitespace-nowrap"
         >
           <LogOut className="w-4 h-4" />
           Sair da Conta ({user?.email || 'Google'})
         </button>
       </div>
+      </RevealBlock>
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* Casal & Login dos Parceiros */}
-        <section className="bg-[#171b42] border border-[#2a3166] p-6 space-y-5">
+        <RevealBlock order={1}>
+        <section className="bg-[#14173c]/75 backdrop-blur-sm border border-white/15 p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-bold text-white">Perfis e Credenciais do Casal</h2>
             <div className="flex items-center gap-2 text-xs">
@@ -114,26 +172,34 @@ export const SettingsView: React.FC = () => {
               <button
                 type="button"
                 data-nav-item="true"
-                onClick={() => setActivePartner('partnerA')}
-                className={`px-2.5 py-1 border cursor-pointer ${
+                onClick={() => {
+                  soundEngine.playSelect();
+                  setActivePartner('partnerA');
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 border cursor-pointer ${
                   activePartner === 'partnerA'
                     ? 'bg-indigo-500 border-indigo-400 text-white'
                     : 'bg-[#121638] border-[#2d356e] text-[#9aa2d9]'
                 }`}
               >
-                {partnerAName || 'Parceiro A'}
+                <KeyCap label="1" listenKey="1" size="xs" />
+                <span>{partnerAName || 'Parceiro A'}</span>
               </button>
               <button
                 type="button"
                 data-nav-item="true"
-                onClick={() => setActivePartner('partnerB')}
-                className={`px-2.5 py-1 border cursor-pointer ${
+                onClick={() => {
+                  soundEngine.playSelect();
+                  setActivePartner('partnerB');
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 border cursor-pointer ${
                   activePartner === 'partnerB'
                     ? 'bg-indigo-500 border-indigo-400 text-white'
                     : 'bg-[#121638] border-[#2d356e] text-[#9aa2d9]'
                 }`}
               >
-                {partnerBName || 'Parceiro B'}
+                <KeyCap label="2" listenKey="2" size="xs" />
+                <span>{partnerBName || 'Parceiro B'}</span>
               </button>
             </div>
           </div>
@@ -245,9 +311,11 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
         </section>
+        </RevealBlock>
 
         {/* Áudio, Teclado e Orçamento */}
-        <section className="bg-[#171b42] border border-[#2a3166] p-6 space-y-5">
+        <RevealBlock order={2}>
+        <section className="bg-[#14173c]/75 backdrop-blur-sm border border-white/15 p-6 space-y-5">
           <h2 className="text-base font-bold text-white">Experiência, Som e Finanças</h2>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -270,7 +338,10 @@ export const SettingsView: React.FC = () => {
                 <p className="text-sm font-semibold">Efeitos Sonoros</p>
                 <p className="text-xs opacity-75">Teclas, seleção e conquistas</p>
               </div>
-              {soundEnabled ? <Volume2 className="w-5 h-5 text-indigo-300" /> : <VolumeX className="w-5 h-5" />}
+              <div className="flex items-center gap-2">
+                <KeyCap label="M" listenKey="m" size="xs" />
+                {soundEnabled ? <Volume2 className="w-5 h-5 text-indigo-300" /> : <VolumeX className="w-5 h-5" />}
+              </div>
             </button>
 
             <button
@@ -288,11 +359,14 @@ export const SettingsView: React.FC = () => {
             >
               <div>
                 <p className="text-sm font-semibold">Dicas de Teclado</p>
-                <p className="text-xs opacity-75">Rodapé discreto de atalhos</p>
+                <p className="text-xs opacity-75">Exibir atalhos nos controles</p>
               </div>
-              <span className="font-mono text-xs px-2 py-1 bg-[#121535] border border-[#323a75]">
-                {keyboardHintsEnabled ? 'ON' : 'OFF'}
-              </span>
+              <div className="flex items-center gap-2">
+                <KeyCap label="K" listenKey="k" size="xs" />
+                <span className="font-mono text-xs px-2 py-1 bg-[#121535] border border-[#323a75]">
+                  {keyboardHintsEnabled ? 'ON' : 'OFF'}
+                </span>
+              </div>
             </button>
 
             <div className="p-4 bg-[#13173a] border border-[#252c5e]">
@@ -311,9 +385,11 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
         </section>
+        </RevealBlock>
 
         {/* Rótulos das Categorias */}
-        <section className="bg-[#171b42] border border-[#2a3166] p-6 space-y-4">
+        <RevealBlock order={3}>
+        <section className="bg-[#14173c]/75 backdrop-blur-sm border border-white/15 p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-white">Rótulos de Desempenho</h2>
@@ -332,10 +408,11 @@ export const SettingsView: React.FC = () => {
                 setStatus5(DEFAULT_STATUS_LABELS[4]);
                 soundEngine.playSelect();
               }}
-              className="inline-flex items-center gap-1.5 text-xs text-indigo-300 hover:text-white cursor-pointer"
+              className="inline-flex items-center gap-2 text-xs text-indigo-300 hover:text-white cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Restaurar padrão
+              <span>Restaurar padrão</span>
+              <KeyCap label="R" listenKey="r" size="xs" />
             </button>
           </div>
 
@@ -363,14 +440,16 @@ export const SettingsView: React.FC = () => {
             ))}
           </div>
         </section>
+        </RevealBlock>
 
         {/* Actions Footer */}
+        <RevealBlock order={4}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <button
             type="button"
             data-nav-item="true"
             onClick={() => seedStarterPack()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#1b2152] hover:bg-[#252d6e] border border-[#323b7a] text-xs font-semibold text-[#c5ccf7] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#1b2152]/80 hover:bg-[#252d6e] border border-white/15 text-xs font-semibold text-[#c5ccf7] transition-colors cursor-pointer"
           >
             <Sparkles className="w-4 h-4 text-amber-300" />
             Adicionar Conjunto de Exemplos
@@ -385,13 +464,18 @@ export const SettingsView: React.FC = () => {
             <button
               type="submit"
               data-nav-item="true"
-              className="inline-flex items-center gap-2 px-6 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2.5 px-5 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white text-sm font-semibold transition-colors cursor-pointer"
             >
               <Save className="w-4 h-4" />
-              Salvar Configurações
+              <span>Salvar Configurações</span>
+              <span className="inline-flex items-center gap-1">
+                <KeyCap label="Ctrl" size="xs" />
+                <KeyCap label="S" size="xs" />
+              </span>
             </button>
           </div>
         </div>
+        </RevealBlock>
       </form>
     </div>
   );

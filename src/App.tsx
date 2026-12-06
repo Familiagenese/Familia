@@ -1,7 +1,8 @@
 import React, { useCallback, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, Variants } from 'motion/react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginScreen } from './components/LoginScreen';
+import { PalmBackdrop } from './components/PalmBackdrop';
 import { TopNav } from './components/TopNav';
 import { CoupleView } from './components/views/CoupleView';
 import { FinanceView } from './components/views/FinanceView';
@@ -13,9 +14,31 @@ import { useKeyboardNavigation } from './hooks/useKeyboardNavigation';
 import { TabId, TABS_ORDER } from './types';
 import { soundEngine } from './utils/sound';
 
+const TAB_GRADIENTS: Record<TabId, { tl: string; mid: string; br: string }> = {
+  casal: { tl: '#2b1448', mid: '#3b1540', br: '#4d1637' },
+  dinheiro: { tl: '#4d1637', mid: '#2d1841', br: '#111a47' },
+  visao_geral: { tl: '#111a47', mid: '#261e57', br: '#3d2466' },
+  missoes: { tl: '#3d2466', mid: '#42194c', br: '#46153b' },
+  configuracoes: { tl: '#3a205c', mid: '#321952', br: '#2b1448' },
+};
+
+const pageVariants: Variants = {
+  enter: (dir: number) => ({
+    x: dir >= 0 ? 72 : -72,
+    opacity: 0,
+  }),
+  center: {
+    x: 0,
+    opacity: 1,
+  },
+  exit: (dir: number) => ({
+    x: dir >= 0 ? -72 : 72,
+    opacity: 0,
+  }),
+};
+
 const OlarShell: React.FC = () => {
-  const { authReady, isLoggedIn, workspace } = useOlar();
-  // Middle tab ("Visão Geral", index 2) is the initial screen
+  const { authReady, isLoggedIn } = useOlar();
   const [activeTab, setActiveTab] = useState<TabId>('visao_geral');
   const [slideDir, setSlideDir] = useState<number>(1);
 
@@ -62,6 +85,8 @@ const OlarShell: React.FC = () => {
     );
   }
 
+  const grad = TAB_GRADIENTS[activeTab];
+
   return (
     <AnimatePresence mode="wait">
       {!isLoggedIn ? (
@@ -81,8 +106,18 @@ const OlarShell: React.FC = () => {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35, ease: 'easeInOut' }}
-          className="min-h-screen flex flex-col bg-[#121535]"
+          style={
+            {
+              '--bg-grad-tl': grad.tl,
+              '--bg-grad-mid': grad.mid,
+              '--bg-grad-br': grad.br,
+            } as React.CSSProperties
+          }
+          className="min-h-screen flex flex-col olar-ambient-bg relative"
         >
+          {/* Fixed Ambient Coconut Palms behind pages (never slide on tab switch) */}
+          <PalmBackdrop />
+
           {/* Static Top Navigation Menu */}
           <TopNav
             activeTab={activeTab}
@@ -92,15 +127,16 @@ const OlarShell: React.FC = () => {
           />
 
           {/* Sliding Tab Viewport */}
-          <main className="flex-1 overflow-x-hidden relative">
-            <AnimatePresence mode="wait" custom={slideDir} initial={false}>
+          <main className="flex-1 overflow-x-hidden relative z-10">
+            <AnimatePresence mode="popLayout" custom={slideDir} initial={false}>
               <motion.div
                 key={activeTab}
                 custom={slideDir}
-                initial={{ x: slideDir * 60, opacity: 0 }}
-                animate={{ x: 0, opacity: 1 }}
-                exit={{ x: slideDir * -60, opacity: 0 }}
-                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                variants={pageVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
                 className="w-full"
               >
                 {activeTab === 'casal' && <CoupleView />}
@@ -113,15 +149,6 @@ const OlarShell: React.FC = () => {
               </motion.div>
             </AnimatePresence>
           </main>
-
-          {workspace?.keyboardHintsEnabled !== false && (
-            <footer className="border-t border-[#1e234d] bg-[#0e112b] py-2.5 px-6 text-[11px] text-[#6d75ab] flex flex-wrap items-center justify-between gap-2">
-              <span>Olar · Rotina de casa e casal</span>
-              <span className="font-mono">
-                Q / E: trocar aba · Setas / WASD: navegar botões · Enter: selecionar
-              </span>
-            </footer>
-          )}
         </motion.div>
       )}
     </AnimatePresence>

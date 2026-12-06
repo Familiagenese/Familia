@@ -27,6 +27,8 @@ import {
   isMissionOverdue,
 } from '../../utils/gamification';
 import { soundEngine } from '../../utils/sound';
+import { KeyCap } from '../KeyCap';
+import { RevealBlock } from '../RevealBlock';
 
 const TOP_CATEGORIES: {
   id: Exclude<MissionCategory, 'outros'>;
@@ -140,6 +142,9 @@ export const MissionsView: React.FC = () => {
   const [points, setPoints] = useState(25);
 
   const menuZoneRef = useRef<HTMLDivElement>(null);
+  const rightPanelRef = useRef<HTMLDivElement>(null);
+  const pendingMenuFocusRef = useRef<'main' | 'sub' | null>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
 
   const subMenuOptions = [
     'Todas',
@@ -153,6 +158,24 @@ export const MissionsView: React.FC = () => {
     setFormSubCategory(MISSION_SUBCATEGORIES[formCategory][0]);
   }, [formCategory]);
 
+  const focusMenuButton = (level: 'main' | 'sub', index: number) => {
+    const selector =
+      level === 'main' ? `[data-menu-main-idx="${index}"]` : `[data-menu-sub-idx="${index}"]`;
+    const target = menuZoneRef.current?.querySelector<HTMLButtonElement>(selector);
+    if (target) {
+      target.focus({ preventScroll: true });
+    }
+  };
+
+  const flushPendingMenuFocus = () => {
+    const pending = pendingMenuFocusRef.current;
+    if (!pending) return;
+    pendingMenuFocusRef.current = null;
+    requestAnimationFrame(() => {
+      focusMenuButton(pending, pending === 'sub' ? subIdx : mainIdx);
+    });
+  };
+
   const navigateVerticalMenu = (dir: 'up' | 'down' | 'left' | 'right') => {
     if (menuLevel === 'main') {
       if (dir === 'up') {
@@ -161,13 +184,17 @@ export const MissionsView: React.FC = () => {
         setActiveCategory(MENU_CATEGORIES[next].id);
         setActiveSubFilter('Todas');
         soundEngine.playSelect();
+        requestAnimationFrame(() => focusMenuButton('main', next));
       } else if (dir === 'down') {
         const next = (mainIdx + 1) % MENU_CATEGORIES.length;
         setMainIdx(next);
         setActiveCategory(MENU_CATEGORIES[next].id);
         setActiveSubFilter('Todas');
         soundEngine.playSelect();
+        requestAnimationFrame(() => focusMenuButton('main', next));
       } else if (dir === 'right') {
+        pendingMenuFocusRef.current = 'sub';
+        menuZoneRef.current?.focus({ preventScroll: true });
         setMenuLevel('sub');
         setSubIdx(0);
         setActiveSubFilter('Todas');
@@ -179,12 +206,24 @@ export const MissionsView: React.FC = () => {
         setSubIdx(next);
         setActiveSubFilter(subMenuOptions[next]);
         soundEngine.playSelect();
+        requestAnimationFrame(() => focusMenuButton('sub', next));
       } else if (dir === 'down') {
         const next = (subIdx + 1) % subMenuOptions.length;
         setSubIdx(next);
         setActiveSubFilter(subMenuOptions[next]);
         soundEngine.playSelect();
+        requestAnimationFrame(() => focusMenuButton('sub', next));
+      } else if (dir === 'right') {
+        const firstTaskBtn = rightPanelRef.current?.querySelector<HTMLElement>(
+          '[data-nav-item="true"]:not([disabled])'
+        );
+        if (firstTaskBtn) {
+          firstTaskBtn.focus({ preventScroll: true });
+          soundEngine.playSelect();
+        }
       } else if (dir === 'left') {
+        pendingMenuFocusRef.current = 'main';
+        menuZoneRef.current?.focus({ preventScroll: true });
         setMenuLevel('main');
         soundEngine.playSubmenuSlide(false);
       }
@@ -223,6 +262,78 @@ export const MissionsView: React.FC = () => {
       el.removeEventListener('kbd-nav', handleCustom);
     };
   });
+
+  // Allow pressing Left/A from the leftmost control of the Tasks panel to jump back to the active submenu item
+  useEffect(() => {
+    const panel = rightPanelRef.current;
+    if (!panel) return;
+
+    const handleLeftEdge = (e: Event) => {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !panel.contains(active)) return;
+      const activeRect = active.getBoundingClientRect();
+      const acx = activeRect.left + activeRect.width / 2;
+      const acy = activeRect.top + activeRect.height / 2;
+
+      const items = Array.from(
+        panel.querySelectorAll<HTMLElement>('[data-nav-item="true"]:not([disabled])')
+      );
+      const hasLeftSibling = items.some((item) => {
+        if (item === active) return false;
+        const r = item.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        return Math.abs(cy - acy) < 42 && cx < acx - 16;
+      });
+
+      if (!hasLeftSibling) {
+        e.preventDefault();
+        soundEngine.playSelect();
+        focusMenuButton(menuLevel, menuLevel === 'sub' ? subIdx : mainIdx);
+      }
+    };
+
+    panel.addEventListener('kbd-left-edge', handleLeftEdge);
+    return () => panel.removeEventListener('kbd-left-edge', handleLeftEdge);
+  }, [menuLevel, subIdx, mainIdx]);
+
+  // Action keyboard shortcuts: '+' opens Add Mission, 'F' toggles active window filter, 'Escape' closes form
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = document.activeElement?.tagName.toLowerCase();
+      const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+      if (e.key === 'Escape' && showAddForm) {
+        e.preventDefault();
+        soundEngine.playSelect();
+        setShowAddForm(false);
+        return;
+      }
+
+      if (typing) return;
+
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        soundEngine.playSelect();
+        setFormCategory(activeCategory);
+        setShowAddForm((prev) => {
+          const next = !prev;
+          if (next) {
+            setTimeout(() => titleInputRef.current?.focus(), 40);
+          }
+          return next;
+        });
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        soundEngine.playSelect();
+        setOnlyActiveWindow((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, [activeCategory, showAddForm]);
 
   const handleCreateMission = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -269,12 +380,7 @@ export const MissionsView: React.FC = () => {
   };
 
   return (
-    <div
-      className="min-h-[calc(100vh-72px)] w-full"
-      style={{
-        background: 'linear-gradient(135deg, #3c132d 0%, #23163d 48%, #182154 100%)',
-      }}
-    >
+    <div className="min-h-[calc(100vh-72px)] w-full">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 space-y-8">
         {/* Top Row: 4 Side-by-Side Category Donut Columns */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -291,73 +397,81 @@ export const MissionsView: React.FC = () => {
             const isSelected = activeCategory === cat.id;
 
             return (
-              <button
-                key={cat.id}
-                type="button"
-                data-nav-item="true"
-                onClick={() => {
-                  soundEngine.playSelect();
-                  setActiveCategory(cat.id);
-                  setMainIdx(idx);
-                  setActiveSubFilter('Todas');
-                }}
-                className={`text-left p-5 bg-[#161333]/75 backdrop-blur-sm border transition-all cursor-pointer flex items-center gap-4 ${
-                  isSelected
-                    ? 'border-white/40 bg-[#1f1942]/90'
-                    : 'border-white/10 hover:border-white/25'
-                }`}
-              >
-                {/* Thin Donut Chart with Solid Center Icon */}
-                <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
-                  <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r={radius}
-                      fill="none"
-                      stroke={cat.trackColor}
-                      strokeWidth="3.5"
-                    />
-                    <circle
-                      cx="32"
-                      cy="32"
-                      r={radius}
-                      fill="none"
-                      stroke={cat.strokeColor}
-                      strokeWidth="3.5"
-                      strokeLinecap="round"
-                      strokeDasharray={circumference}
-                      strokeDashoffset={strokeDashoffset}
-                      className="transition-all duration-500"
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <SolidCategoryGlyph category={cat.id} color={cat.iconColor} />
+              <RevealBlock key={cat.id} order={idx}>
+                <button
+                  type="button"
+                  data-nav-item="true"
+                  onClick={() => {
+                    soundEngine.playSelect();
+                    setActiveCategory(cat.id);
+                    setMainIdx(idx);
+                    setActiveSubFilter('Todas');
+                  }}
+                  className={`w-full text-left p-5 bg-[#141130]/75 backdrop-blur-sm border transition-all cursor-pointer flex items-center gap-4 ${
+                    isSelected
+                      ? 'border-white/40 bg-[#1e1842]/85'
+                      : 'border-white/15 hover:border-white/30'
+                  }`}
+                >
+                  {/* Thin Donut Chart with Solid Center Icon */}
+                  <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
+                    <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r={radius}
+                        fill="none"
+                        stroke={cat.trackColor}
+                        strokeWidth="3.5"
+                      />
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r={radius}
+                        fill="none"
+                        stroke={cat.strokeColor}
+                        strokeWidth="3.5"
+                        strokeLinecap="round"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={strokeDashoffset}
+                        className="transition-all duration-500"
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <SolidCategoryGlyph category={cat.id} color={cat.iconColor} />
+                    </div>
                   </div>
-                </div>
 
-                {/* Title (x/y) and smaller status subtitle */}
-                <div className="min-w-0">
-                  <p className="text-base font-bold text-white tracking-tight truncate tabular-nums">
-                    {cat.label} ({completedCount}/{totalCount})
-                  </p>
-                  <p className="text-xs text-[#b5add9] mt-0.5 truncate">{statusText}</p>
-                </div>
-              </button>
+                  {/* Title (x/y) and smaller status subtitle */}
+                  <div className="min-w-0">
+                    <p className="text-base font-bold text-white tracking-tight truncate tabular-nums">
+                      {cat.label} ({completedCount}/{totalCount})
+                    </p>
+                    <p className="text-xs text-[#b5add9] mt-0.5 truncate">{statusText}</p>
+                  </div>
+                </button>
+              </RevealBlock>
             );
           })}
         </div>
 
         {/* Action Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-4">
+        <RevealBlock order={4}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-4">
           <div>
             <h1 className="text-xl font-bold text-white">Missões e Rotina</h1>
-            <p className="text-xs text-[#c2b8e0]">
-              Navegue no menu com ↑ ↓ e pressione → para submenus (← para voltar)
+            <p className="text-xs text-[#c2b8e0] flex flex-wrap items-center gap-1.5 mt-0.5">
+              <span>Navegue no menu com</span>
+              <KeyCap label="↑" size="xs" />
+              <KeyCap label="↓" size="xs" />
+              <KeyCap label="→" size="xs" />
+              <span>para submenus e tasks</span>
+              <KeyCap label="←" size="xs" />
+              <span>para voltar</span>
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 text-xs text-[#d6cef0] cursor-pointer">
               <input
                 data-nav-item="true"
@@ -366,7 +480,8 @@ export const MissionsView: React.FC = () => {
                 onChange={(e) => setOnlyActiveWindow(e.target.checked)}
                 className="w-4 h-4 accent-pink-400"
               />
-              Somente no período ativo hoje
+              <span>Somente hoje</span>
+              <KeyCap label="F" listenKey="f" size="xs" />
             </label>
 
             <button
@@ -375,15 +490,21 @@ export const MissionsView: React.FC = () => {
               onClick={() => {
                 soundEngine.playSelect();
                 setFormCategory(activeCategory);
-                setShowAddForm((v) => !v);
+                setShowAddForm((v) => {
+                  const next = !v;
+                  if (next) setTimeout(() => titleInputRef.current?.focus(), 40);
+                  return next;
+                });
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-pink-500 hover:bg-pink-400 text-[#190c21] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-3.5 py-2 bg-pink-500 hover:bg-pink-400 text-[#190c21] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              Adicionar Missão
+              <span>Adicionar Missão</span>
+              <KeyCap label="+" listenKey="+" size="xs" />
             </button>
           </div>
         </div>
+        </RevealBlock>
 
         {/* Add Mission Form */}
         {showAddForm && (
@@ -391,12 +512,27 @@ export const MissionsView: React.FC = () => {
             onSubmit={handleCreateMission}
             className="bg-[#181436]/90 border border-white/20 p-5 space-y-4"
           >
-            <h2 className="text-sm font-bold text-white">Nova Missão</h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-bold text-white">Nova Missão</h2>
+              <button
+                type="button"
+                data-nav-item="true"
+                onClick={() => {
+                  soundEngine.playSelect();
+                  setShowAddForm(false);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs text-[#c2b8e0] hover:text-white cursor-pointer"
+              >
+                <span>Fechar</span>
+                <KeyCap label="ESC" size="xs" />
+              </button>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label className="block text-[11px] text-[#c2b8e0] mb-1">Título</label>
                 <input
+                  ref={titleInputRef}
                   data-nav-item="true"
                   type="text"
                   required
@@ -535,26 +671,32 @@ export const MissionsView: React.FC = () => {
         {/* Bottom Split: Left Vertical Menu (with slide-to-right submenu) + Right Task List */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Vertical Category Menu */}
+          <RevealBlock order={5} className="lg:col-span-4">
           <div
             ref={menuZoneRef}
             data-kbd-zone="hierarchical"
             tabIndex={0}
-            className="lg:col-span-4 bg-[#14112e]/85 border border-white/15 overflow-hidden focus:outline-none"
+            className="bg-[#14112e]/80 backdrop-blur-sm border border-white/15 overflow-hidden focus:outline-none"
           >
             <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between text-xs text-[#c2b8e0]">
-              <span>Categorias</span>
-              <span className="font-mono text-[11px]">↑ ↓ · → Submenu · ← Voltar</span>
+              <span>{menuLevel === 'main' ? 'Categorias' : 'Subcategorias'}</span>
+              <span className="inline-flex items-center gap-1">
+                <KeyCap label="↑" size="xs" />
+                <KeyCap label="↓" size="xs" />
+                <KeyCap label="→" size="xs" />
+                <KeyCap label="←" size="xs" />
+              </span>
             </div>
 
             <div className="relative min-h-[300px] overflow-hidden">
-              <AnimatePresence mode="wait" initial={false}>
+              <AnimatePresence mode="wait" initial={false} onExitComplete={flushPendingMenuFocus}>
                 {menuLevel === 'main' ? (
                   <motion.div
                     key="missions-main-menu"
                     initial={{ x: -40, opacity: 0 }}
                     animate={{ x: 0, opacity: 1 }}
                     exit={{ x: -40, opacity: 0 }}
-                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                     className="p-2 space-y-1"
                   >
                     {MENU_CATEGORIES.map((cat, idx) => {
@@ -567,7 +709,10 @@ export const MissionsView: React.FC = () => {
                           key={cat.id}
                           type="button"
                           data-nav-item="true"
+                          data-menu-main-idx={idx}
                           onClick={() => {
+                            pendingMenuFocusRef.current = 'sub';
+                            menuZoneRef.current?.focus({ preventScroll: true });
                             setMainIdx(idx);
                             setActiveCategory(cat.id);
                             setActiveSubFilter('Todas');
@@ -599,20 +744,25 @@ export const MissionsView: React.FC = () => {
                     initial={{ x: 48, opacity: 0 }}
                     animate={{ x: 0, opacity: 1 }}
                     exit={{ x: 48, opacity: 0 }}
-                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                     className="p-2 space-y-1"
                   >
                     <button
                       type="button"
                       data-nav-item="true"
                       onClick={() => {
+                        pendingMenuFocusRef.current = 'main';
+                        menuZoneRef.current?.focus({ preventScroll: true });
                         setMenuLevel('main');
                         soundEngine.playSubmenuSlide(false);
                       }}
-                      className="w-full px-3 py-2.5 flex items-center gap-2 text-xs font-semibold text-pink-300 hover:text-white border-b border-white/10 mb-1 cursor-pointer"
+                      className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-pink-300 hover:text-white border-b border-white/10 mb-1 cursor-pointer"
                     >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                      Voltar · {MENU_CATEGORIES.find((c) => c.id === activeCategory)?.label}
+                      <span className="flex items-center gap-2">
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        Voltar · {MENU_CATEGORIES.find((c) => c.id === activeCategory)?.label}
+                      </span>
+                      <KeyCap label="←" size="xs" />
                     </button>
 
                     {subMenuOptions.map((sub, idx) => {
@@ -622,18 +772,20 @@ export const MissionsView: React.FC = () => {
                           key={sub}
                           type="button"
                           data-nav-item="true"
+                          data-menu-sub-idx={idx}
                           onClick={() => {
                             setSubIdx(idx);
                             setActiveSubFilter(sub);
                             soundEngine.playSelect();
                           }}
-                          className={`w-full px-3.5 py-2.5 text-left text-xs font-medium transition-colors cursor-pointer ${
+                          className={`w-full px-3.5 py-2.5 text-left text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
                             active
                               ? 'bg-white/15 text-white'
                               : 'text-[#c3b9e0] hover:bg-white/10 hover:text-white'
                           }`}
                         >
-                          {sub}
+                          <span>{sub}</span>
+                          {active && <ChevronRight className="w-3.5 h-3.5 text-pink-300/80" />}
                         </button>
                       );
                     })}
@@ -642,10 +794,15 @@ export const MissionsView: React.FC = () => {
               </AnimatePresence>
             </div>
           </div>
+          </RevealBlock>
 
           {/* Right Panel: Tasks */}
-          <div className="lg:col-span-8 bg-[#14112e]/85 border border-white/15 p-6 space-y-4">
-            <div className="flex items-center justify-between">
+          <RevealBlock order={6} className="lg:col-span-8">
+          <div
+            ref={rightPanelRef}
+            className="bg-[#14112e]/80 backdrop-blur-sm border border-white/15 p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold text-white">
                   Tasks · {MENU_CATEGORIES.find((c) => c.id === activeCategory)?.label} ·{' '}
@@ -655,6 +812,12 @@ export const MissionsView: React.FC = () => {
                   {filteredMissions.length} tarefa(s) listada(s)
                 </p>
               </div>
+              {menuLevel === 'sub' && (
+                <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-[#b7add9]">
+                  <KeyCap label="→" size="xs" />
+                  <span>Ir às tasks</span>
+                </span>
+              )}
             </div>
 
             {filteredMissions.length === 0 ? (
@@ -668,10 +831,12 @@ export const MissionsView: React.FC = () => {
                   onClick={() => {
                     setFormCategory(activeCategory);
                     setShowAddForm(true);
+                    setTimeout(() => titleInputRef.current?.focus(), 40);
                   }}
-                  className="px-4 py-2 bg-pink-500 hover:bg-pink-400 text-[#190c21] text-xs font-bold cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-pink-500 hover:bg-pink-400 text-[#190c21] text-xs font-bold cursor-pointer"
                 >
-                  Adicionar Task
+                  <span>Adicionar Task</span>
+                  <KeyCap label="+" listenKey="+" size="xs" />
                 </button>
               </div>
             ) : (
@@ -759,6 +924,7 @@ export const MissionsView: React.FC = () => {
               </div>
             )}
           </div>
+          </RevealBlock>
         </div>
       </div>
     </div>

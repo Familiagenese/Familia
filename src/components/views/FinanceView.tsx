@@ -16,6 +16,8 @@ import { useOlar } from '../../context/OlarContext';
 import { FINANCE_CATEGORIES, FinanceTransaction } from '../../types';
 import { formatCurrencyBRL, getTodayISO } from '../../utils/gamification';
 import { soundEngine } from '../../utils/sound';
+import { KeyCap } from '../KeyCap';
+import { RevealBlock } from '../RevealBlock';
 
 type FinanceSection = 'ganho' | 'gasto' | 'graficos';
 
@@ -67,12 +69,33 @@ export const FinanceView: React.FC = () => {
   const [paidBy, setPaidBy] = useState<'partnerA' | 'partnerB' | 'casal'>('casal');
 
   const menuContainerRef = useRef<HTMLDivElement>(null);
+  const rightPanelRef = useRef<HTMLDivElement>(null);
+  const pendingMenuFocusRef = useRef<'main' | 'sub' | null>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
 
   const activeSectionObj = SECTION_ITEMS.find((s) => s.id === selectedSection)!;
 
   useEffect(() => {
     setCategory(FINANCE_CATEGORIES[txType][0]);
   }, [txType]);
+
+  const focusMenuButton = (level: 'main' | 'sub', index: number) => {
+    const selector =
+      level === 'main' ? `[data-menu-main-idx="${index}"]` : `[data-menu-sub-idx="${index}"]`;
+    const target = menuContainerRef.current?.querySelector<HTMLButtonElement>(selector);
+    if (target) {
+      target.focus({ preventScroll: true });
+    }
+  };
+
+  const flushPendingMenuFocus = () => {
+    const pending = pendingMenuFocusRef.current;
+    if (!pending) return;
+    pendingMenuFocusRef.current = null;
+    requestAnimationFrame(() => {
+      focusMenuButton(pending, pending === 'sub' ? subFocusIdx : menuFocusIdx);
+    });
+  };
 
   const handleMenuNavigation = (dir: 'up' | 'down' | 'left' | 'right') => {
     if (menuLevel === 'main') {
@@ -82,13 +105,17 @@ export const FinanceView: React.FC = () => {
         setSelectedSection(SECTION_ITEMS[next].id);
         setSubFilter(SECTION_ITEMS[next].subItems[0]);
         soundEngine.playSelect();
+        requestAnimationFrame(() => focusMenuButton('main', next));
       } else if (dir === 'down') {
         const next = (menuFocusIdx + 1) % SECTION_ITEMS.length;
         setMenuFocusIdx(next);
         setSelectedSection(SECTION_ITEMS[next].id);
         setSubFilter(SECTION_ITEMS[next].subItems[0]);
         soundEngine.playSelect();
+        requestAnimationFrame(() => focusMenuButton('main', next));
       } else if (dir === 'right') {
+        pendingMenuFocusRef.current = 'sub';
+        menuContainerRef.current?.focus({ preventScroll: true });
         setMenuLevel('sub');
         setSubFocusIdx(0);
         setSubFilter(activeSectionObj.subItems[0]);
@@ -101,12 +128,24 @@ export const FinanceView: React.FC = () => {
         setSubFocusIdx(next);
         setSubFilter(subs[next]);
         soundEngine.playSelect();
+        requestAnimationFrame(() => focusMenuButton('sub', next));
       } else if (dir === 'down') {
         const next = (subFocusIdx + 1) % subs.length;
         setSubFocusIdx(next);
         setSubFilter(subs[next]);
         soundEngine.playSelect();
+        requestAnimationFrame(() => focusMenuButton('sub', next));
+      } else if (dir === 'right') {
+        const firstRightBtn = rightPanelRef.current?.querySelector<HTMLElement>(
+          '[data-nav-item="true"]:not([disabled])'
+        );
+        if (firstRightBtn) {
+          firstRightBtn.focus({ preventScroll: true });
+          soundEngine.playSelect();
+        }
       } else if (dir === 'left') {
+        pendingMenuFocusRef.current = 'main';
+        menuContainerRef.current?.focus({ preventScroll: true });
         setMenuLevel('main');
         soundEngine.playSubmenuSlide(false);
       }
@@ -145,6 +184,80 @@ export const FinanceView: React.FC = () => {
       el.removeEventListener('kbd-nav', onCustom);
     };
   });
+
+  // Left-edge return from right panel back to active submenu item
+  useEffect(() => {
+    const panel = rightPanelRef.current;
+    if (!panel) return;
+
+    const handleLeftEdge = (e: Event) => {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !panel.contains(active)) return;
+      const activeRect = active.getBoundingClientRect();
+      const acx = activeRect.left + activeRect.width / 2;
+      const acy = activeRect.top + activeRect.height / 2;
+
+      const items = Array.from(
+        panel.querySelectorAll<HTMLElement>('[data-nav-item="true"]:not([disabled])')
+      );
+      const hasLeftSibling = items.some((item) => {
+        if (item === active) return false;
+        const r = item.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        return Math.abs(cy - acy) < 42 && cx < acx - 16;
+      });
+
+      if (!hasLeftSibling) {
+        e.preventDefault();
+        soundEngine.playSelect();
+        focusMenuButton(menuLevel, menuLevel === 'sub' ? subFocusIdx : menuFocusIdx);
+      }
+    };
+
+    panel.addEventListener('kbd-left-edge', handleLeftEdge);
+    return () => panel.removeEventListener('kbd-left-edge', handleLeftEdge);
+  }, [menuLevel, subFocusIdx, menuFocusIdx]);
+
+  // Action shortcuts: '+' opens Novo Lançamento, 'G' jumps to Gráficos, 'Escape' closes form
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = document.activeElement?.tagName.toLowerCase();
+      const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+      if (e.key === 'Escape' && showAddForm) {
+        e.preventDefault();
+        soundEngine.playSelect();
+        setShowAddForm(false);
+        return;
+      }
+
+      if (typing) return;
+
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        soundEngine.playSelect();
+        if (selectedSection === 'ganho' || selectedSection === 'gasto') {
+          setTxType(selectedSection);
+        }
+        setShowAddForm((prev) => {
+          const next = !prev;
+          if (next) setTimeout(() => titleInputRef.current?.focus(), 40);
+          return next;
+        });
+      } else if (e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        soundEngine.playSelect();
+        setSelectedSection('graficos');
+        setMenuFocusIdx(2);
+        setSubFilter(SECTION_ITEMS[2].subItems[0]);
+      }
+    };
+
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, [selectedSection, showAddForm]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -216,9 +329,10 @@ export const FinanceView: React.FC = () => {
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#252b5c] pb-5">
+      <RevealBlock order={0}>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/15 pb-5">
         <div>
-          <p className="text-xs font-medium text-[#8b93cc]">
+          <p className="text-xs font-medium text-[#9fa7de]">
             Controle de entradas, saídas e datas de pagamento
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight mt-1">
@@ -227,14 +341,14 @@ export const FinanceView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="text-right pr-3 border-r border-[#2a3166]">
-            <p className="text-[11px] text-[#848cc4]">Ganhos</p>
+          <div className="text-right pr-3 border-r border-white/15">
+            <p className="text-[11px] text-[#9fa7de]">Ganhos</p>
             <p className="text-sm font-bold text-emerald-300 font-mono tabular-nums">
               {formatCurrencyBRL(totalGanhos)}
             </p>
           </div>
-          <div className="text-right pr-3 border-r border-[#2a3166]">
-            <p className="text-[11px] text-[#848cc4]">Gastos</p>
+          <div className="text-right pr-3 border-r border-white/15">
+            <p className="text-[11px] text-[#9fa7de]">Gastos</p>
             <p className="text-sm font-bold text-rose-300 font-mono tabular-nums">
               {formatCurrencyBRL(totalGastos)}
             </p>
@@ -244,18 +358,44 @@ export const FinanceView: React.FC = () => {
             data-nav-item="true"
             onClick={() => {
               soundEngine.playSelect();
+              setSelectedSection('graficos');
+              setMenuFocusIdx(2);
+              setSubFilter(SECTION_ITEMS[2].subItems[0]);
+            }}
+            className={`inline-flex items-center gap-2 px-3 py-2 border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              selectedSection === 'graficos'
+                ? 'bg-indigo-500/25 border-indigo-400/60 text-white'
+                : 'bg-[#171b42]/80 hover:bg-[#1f2454] border-white/15 text-[#c5ccf7]'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-indigo-300" />
+            <span>Gráficos</span>
+            <KeyCap label="G" listenKey="g" size="xs" />
+          </button>
+
+          <button
+            type="button"
+            data-nav-item="true"
+            onClick={() => {
+              soundEngine.playSelect();
               if (selectedSection === 'ganho' || selectedSection === 'gasto') {
                 setTxType(selectedSection);
               }
-              setShowAddForm((v) => !v);
+              setShowAddForm((v) => {
+                const next = !v;
+                if (next) setTimeout(() => titleInputRef.current?.focus(), 40);
+                return next;
+              });
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-3.5 py-2 bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
-            Novo Lançamento
+            <span>Novo Lançamento</span>
+            <KeyCap label="+" listenKey="+" size="xs" />
           </button>
         </div>
       </div>
+      </RevealBlock>
 
       {/* Add Transaction Form */}
       {showAddForm && (
@@ -263,30 +403,44 @@ export const FinanceView: React.FC = () => {
           onSubmit={handleSubmit}
           className="bg-[#171b42] border border-[#323a75] p-5 space-y-4"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-bold text-white">Adicionar Ganho ou Gasto</h2>
-            <div className="flex gap-1 bg-[#121535] p-1 border border-[#2a3166]">
+            <div className="flex items-center gap-3">
+              <div className="flex gap-1 bg-[#121535] p-1 border border-[#2a3166]">
+                <button
+                  type="button"
+                  data-nav-item="true"
+                  onClick={() => setTxType('ganho')}
+                  className={`px-3 py-1 text-xs font-semibold cursor-pointer ${
+                    txType === 'ganho'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'text-[#848cc4]'
+                  }`}
+                >
+                  Ganho
+                </button>
+                <button
+                  type="button"
+                  data-nav-item="true"
+                  onClick={() => setTxType('gasto')}
+                  className={`px-3 py-1 text-xs font-semibold cursor-pointer ${
+                    txType === 'gasto' ? 'bg-rose-500/20 text-rose-300' : 'text-[#848cc4]'
+                  }`}
+                >
+                  Gasto
+                </button>
+              </div>
               <button
                 type="button"
                 data-nav-item="true"
-                onClick={() => setTxType('ganho')}
-                className={`px-3 py-1 text-xs font-semibold cursor-pointer ${
-                  txType === 'ganho'
-                    ? 'bg-emerald-500/20 text-emerald-300'
-                    : 'text-[#848cc4]'
-                }`}
+                onClick={() => {
+                  soundEngine.playSelect();
+                  setShowAddForm(false);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs text-[#9fa7de] hover:text-white cursor-pointer"
               >
-                Ganho
-              </button>
-              <button
-                type="button"
-                data-nav-item="true"
-                onClick={() => setTxType('gasto')}
-                className={`px-3 py-1 text-xs font-semibold cursor-pointer ${
-                  txType === 'gasto' ? 'bg-rose-500/20 text-rose-300' : 'text-[#848cc4]'
-                }`}
-              >
-                Gasto
+                <span>Fechar</span>
+                <KeyCap label="ESC" size="xs" />
               </button>
             </div>
           </div>
@@ -295,6 +449,7 @@ export const FinanceView: React.FC = () => {
             <div>
               <label className="block text-[11px] text-[#8d95cc] mb-1">Título</label>
               <input
+                ref={titleInputRef}
                 data-nav-item="true"
                 type="text"
                 required
@@ -405,26 +560,32 @@ export const FinanceView: React.FC = () => {
       {/* Split Layout: Vertical Menu (Left) + List / Charts (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Vertical Hierarchical Menu */}
+        <RevealBlock order={1} className="lg:col-span-4">
         <div
           ref={menuContainerRef}
           data-kbd-zone="hierarchical"
           tabIndex={0}
-          className="lg:col-span-4 bg-[#171b42] border border-[#2a3166] overflow-hidden focus:outline-none"
+          className="bg-[#14173c]/75 backdrop-blur-sm border border-white/15 overflow-hidden focus:outline-none"
         >
           <div className="px-4 py-3 border-b border-[#252c5c] flex items-center justify-between text-xs text-[#8f97cf]">
-            <span>Menu Financeiro</span>
-            <span className="font-mono text-[11px]">↑ ↓ → ←</span>
+            <span>{menuLevel === 'main' ? 'Menu Financeiro' : activeSectionObj.label}</span>
+            <span className="inline-flex items-center gap-1">
+              <KeyCap label="↑" size="xs" />
+              <KeyCap label="↓" size="xs" />
+              <KeyCap label="→" size="xs" />
+              <KeyCap label="←" size="xs" />
+            </span>
           </div>
 
           <div className="relative min-h-[260px] overflow-hidden">
-            <AnimatePresence mode="wait" initial={false}>
+            <AnimatePresence mode="wait" initial={false} onExitComplete={flushPendingMenuFocus}>
               {menuLevel === 'main' ? (
                 <motion.div
                   key="finance-main"
                   initial={{ x: -32, opacity: 0 }}
                   animate={{ x: 0, opacity: 1 }}
                   exit={{ x: -32, opacity: 0 }}
-                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                   className="p-2 space-y-1"
                 >
                   {SECTION_ITEMS.map((item, idx) => {
@@ -447,7 +608,10 @@ export const FinanceView: React.FC = () => {
                         key={item.id}
                         type="button"
                         data-nav-item="true"
+                        data-menu-main-idx={idx}
                         onClick={() => {
+                          pendingMenuFocusRef.current = 'sub';
+                          menuContainerRef.current?.focus({ preventScroll: true });
                           setMenuFocusIdx(idx);
                           setSelectedSection(item.id);
                           setSubFilter(item.subItems[0]);
@@ -476,20 +640,25 @@ export const FinanceView: React.FC = () => {
                   initial={{ x: 36, opacity: 0 }}
                   animate={{ x: 0, opacity: 1 }}
                   exit={{ x: 36, opacity: 0 }}
-                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                   className="p-2 space-y-1"
                 >
                   <button
                     type="button"
                     data-nav-item="true"
                     onClick={() => {
+                      pendingMenuFocusRef.current = 'main';
+                      menuContainerRef.current?.focus({ preventScroll: true });
                       setMenuLevel('main');
                       soundEngine.playSubmenuSlide(false);
                     }}
-                    className="w-full px-3 py-2 flex items-center gap-2 text-xs font-semibold text-indigo-300 hover:text-white border-b border-[#252c5c] mb-1 cursor-pointer"
+                    className="w-full px-3 py-2 flex items-center justify-between gap-2 text-xs font-semibold text-indigo-300 hover:text-white border-b border-[#252c5c] mb-1 cursor-pointer"
                   >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    Voltar · {activeSectionObj.label}
+                    <span className="flex items-center gap-2">
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      Voltar · {activeSectionObj.label}
+                    </span>
+                    <KeyCap label="←" size="xs" />
                   </button>
 
                   {activeSectionObj.subItems.map((sub, idx) => {
@@ -499,18 +668,20 @@ export const FinanceView: React.FC = () => {
                         key={sub}
                         type="button"
                         data-nav-item="true"
+                        data-menu-sub-idx={idx}
                         onClick={() => {
                           setSubFocusIdx(idx);
                           setSubFilter(sub);
                           soundEngine.playSelect();
                         }}
-                        className={`w-full px-3.5 py-2.5 text-left text-xs font-medium transition-colors cursor-pointer ${
+                        className={`w-full px-3.5 py-2.5 text-left text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#252d66] text-white'
                             : 'text-[#9aa2d9] hover:bg-[#1e2454] hover:text-white'
                         }`}
                       >
-                        {sub}
+                        <span>{sub}</span>
+                        {active && <ChevronRight className="w-3.5 h-3.5 text-indigo-300/80" />}
                       </button>
                     );
                   })}
@@ -519,9 +690,14 @@ export const FinanceView: React.FC = () => {
             </AnimatePresence>
           </div>
         </div>
+        </RevealBlock>
 
         {/* Right Panel: Transactions or Charts */}
-        <div className="lg:col-span-8 bg-[#171b42] border border-[#2a3166] p-6">
+        <RevealBlock order={2} className="lg:col-span-8">
+        <div
+          ref={rightPanelRef}
+          className="bg-[#14173c]/75 backdrop-blur-sm border border-white/15 p-6"
+        >
           {selectedSection === 'graficos' ? (
             <div className="space-y-8">
               <div className="flex items-center justify-between">
@@ -665,10 +841,12 @@ export const FinanceView: React.FC = () => {
                     onClick={() => {
                       setTxType(selectedSection);
                       setShowAddForm(true);
+                      setTimeout(() => titleInputRef.current?.focus(), 40);
                     }}
-                    className="px-4 py-2 bg-[#252d66] hover:bg-[#313b82] text-xs font-semibold text-white cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-[#252d66] hover:bg-[#313b82] text-xs font-semibold text-white cursor-pointer"
                   >
-                    Adicionar {selectedSection === 'ganho' ? 'Ganho' : 'Gasto'}
+                    <span>Adicionar {selectedSection === 'ganho' ? 'Ganho' : 'Gasto'}</span>
+                    <KeyCap label="+" listenKey="+" size="xs" />
                   </button>
                 </div>
               ) : (
@@ -740,6 +918,7 @@ export const FinanceView: React.FC = () => {
             </div>
           )}
         </div>
+        </RevealBlock>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -19,6 +19,8 @@ import {
   isMissionActiveToday,
 } from '../../utils/gamification';
 import { soundEngine } from '../../utils/sound';
+import { KeyCap } from '../KeyCap';
+import { RevealBlock } from '../RevealBlock';
 
 interface OverviewViewProps {
   onNavigateTab: (tab: TabId) => void;
@@ -45,6 +47,45 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
   const [awardPoints, setAwardPoints] = useState(50);
   const [awardCategory, setAwardCategory] = useState('Casa');
   const [seeding, setSeeding] = useState(false);
+  const awardTitleInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = document.activeElement?.tagName.toLowerCase();
+      const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+      if (e.key === 'Escape' && showAwardForm) {
+        e.preventDefault();
+        soundEngine.playSelect();
+        setShowAwardForm(false);
+        return;
+      }
+
+      if (typing) return;
+
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        soundEngine.playSelect();
+        setShowAwardForm((prev) => {
+          const next = !prev;
+          if (next) setTimeout(() => awardTitleInputRef.current?.focus(), 40);
+          return next;
+        });
+      } else if (e.key === '1') {
+        e.preventDefault();
+        soundEngine.playSelect();
+        setActivePartner('partnerA');
+      } else if (e.key === '2') {
+        e.preventDefault();
+        soundEngine.playSelect();
+        setActivePartner('partnerB');
+      }
+    };
+
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, [setActivePartner, showAwardForm]);
 
   const today = getTodayISO();
   const currentMonth = today.slice(0, 7);
@@ -102,9 +143,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 space-y-8">
       {/* Header strip */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#252b5c] pb-6">
+      <RevealBlock order={0}>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/15 pb-6">
         <div>
-          <p className="text-xs font-medium text-[#8b93cc]">
+          <p className="text-xs font-medium text-[#9fa7de]">
             {workspace?.coupleName || 'Nosso Lar'} · Resumo de {currentMonth}
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight mt-1">
@@ -113,7 +155,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center bg-[#181c45] border border-[#2a3066] p-1">
+          <div className="flex items-center bg-[#15183e]/80 backdrop-blur-sm border border-white/15 p-1 gap-1">
             <button
               type="button"
               data-nav-item="true"
@@ -121,13 +163,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
                 soundEngine.playSelect();
                 setActivePartner('partnerA');
               }}
-              className={`px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 activePartner === 'partnerA'
                   ? 'bg-[#2c3473] text-white'
                   : 'text-[#8991c9] hover:text-white'
               }`}
             >
-              Jogando: {partnerAName}
+              <KeyCap label="1" listenKey="1" size="xs" />
+              <span>Jogando: {partnerAName}</span>
             </button>
             <button
               type="button"
@@ -136,13 +179,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
                 soundEngine.playSelect();
                 setActivePartner('partnerB');
               }}
-              className={`px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 activePartner === 'partnerB'
                   ? 'bg-[#2c3473] text-white'
                   : 'text-[#8991c9] hover:text-white'
               }`}
             >
-              {partnerBName}
+              <KeyCap label="2" listenKey="2" size="xs" />
+              <span>{partnerBName}</span>
             </button>
           </div>
 
@@ -160,9 +204,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
           )}
         </div>
       </div>
+      </RevealBlock>
 
       {/* 4 Key KPI Blocks */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <RevealBlock order={1}>
         <button
           type="button"
           data-nav-item="true"
@@ -170,9 +216,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
             soundEngine.playSelect();
             onNavigateTab('dinheiro');
           }}
-          className="text-left bg-[#171b42] hover:bg-[#1b204d] border border-[#293066] p-5 transition-colors cursor-pointer"
+          className="w-full h-full text-left bg-[#14173c]/75 backdrop-blur-sm hover:bg-[#1c2052]/85 border border-white/15 p-5 transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs text-[#8f97cf]">
+          <div className="flex items-center justify-between text-xs text-[#9fa7de]">
             <span>Ganhos do mês</span>
             <ArrowUpRight className="w-4 h-4 text-emerald-400" />
           </div>
@@ -180,7 +226,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
             {formatCurrencyBRL(monthlyIncome)}
           </p>
         </button>
+        </RevealBlock>
 
+        <RevealBlock order={2}>
         <button
           type="button"
           data-nav-item="true"
@@ -188,9 +236,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
             soundEngine.playSelect();
             onNavigateTab('dinheiro');
           }}
-          className="text-left bg-[#171b42] hover:bg-[#1b204d] border border-[#293066] p-5 transition-colors cursor-pointer"
+          className="w-full h-full text-left bg-[#14173c]/75 backdrop-blur-sm hover:bg-[#1c2052]/85 border border-white/15 p-5 transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs text-[#8f97cf]">
+          <div className="flex items-center justify-between text-xs text-[#9fa7de]">
             <span>Gastos do mês</span>
             <ArrowDownRight className="w-4 h-4 text-rose-400" />
           </div>
@@ -198,9 +246,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
             {formatCurrencyBRL(monthlyExpense)}
           </p>
         </button>
+        </RevealBlock>
 
-        <div className="bg-[#171b42] border border-[#293066] p-5">
-          <div className="flex items-center justify-between text-xs text-[#8f97cf]">
+        <RevealBlock order={3}>
+        <div className="h-full bg-[#14173c]/75 backdrop-blur-sm border border-white/15 p-5">
+          <div className="flex items-center justify-between text-xs text-[#9fa7de]">
             <span>Saldo líquido</span>
             <span className="font-mono text-[11px]">
               Meta {formatCurrencyBRL(workspace?.monthlyBudgetLimit || 5000)}
@@ -214,7 +264,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
             {formatCurrencyBRL(monthlyBalance)}
           </p>
         </div>
+        </RevealBlock>
 
+        <RevealBlock order={4}>
         <button
           type="button"
           data-nav-item="true"
@@ -222,9 +274,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
             soundEngine.playSelect();
             onNavigateTab('missoes');
           }}
-          className="text-left bg-[#171b42] hover:bg-[#1b204d] border border-[#293066] p-5 transition-colors cursor-pointer"
+          className="w-full h-full text-left bg-[#14173c]/75 backdrop-blur-sm hover:bg-[#1c2052]/85 border border-white/15 p-5 transition-colors cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs text-[#8f97cf]">
+          <div className="flex items-center justify-between text-xs text-[#9fa7de]">
             <span>Missões ativas</span>
             <Target className="w-4 h-4 text-violet-300" />
           </div>
@@ -232,12 +284,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
             {completedMissionsCount}/{activeMissions.length}
           </p>
         </button>
+        </RevealBlock>
       </div>
 
       {/* Main Split: Jogo da Awards + Missões de Hoje */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Jogo da Awards */}
-        <section className="lg:col-span-7 bg-[#171b42] border border-[#2b3268] p-6 flex flex-col justify-between space-y-6">
+        <RevealBlock order={5} className="lg:col-span-7 flex">
+        <section className="w-full bg-[#14173c]/75 backdrop-blur-sm border border-white/15 p-6 flex flex-col justify-between space-y-6">
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -259,12 +313,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
                 data-nav-item="true"
                 onClick={() => {
                   soundEngine.playSelect();
-                  setShowAwardForm((v) => !v);
+                  setShowAwardForm((v) => {
+                    const next = !v;
+                    if (next) setTimeout(() => awardTitleInputRef.current?.focus(), 40);
+                    return next;
+                  });
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#252c63] hover:bg-[#313b82] border border-[#3f4996] text-xs font-semibold text-white transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#252c63] hover:bg-[#313b82] border border-[#3f4996] text-xs font-semibold text-white transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Conceder Award
+                <span>Conceder Award</span>
+                <KeyCap label="+" listenKey="+" size="xs" />
               </button>
             </div>
 
@@ -273,8 +332,24 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
                 onSubmit={handleCreateAward}
                 className="bg-[#121638] border border-[#303875] p-4 space-y-3"
               >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#c5ccf7]">Novo Troféu</span>
+                  <button
+                    type="button"
+                    data-nav-item="true"
+                    onClick={() => {
+                      soundEngine.playSelect();
+                      setShowAwardForm(false);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs text-[#9fa7de] hover:text-white cursor-pointer"
+                  >
+                    <span>Fechar</span>
+                    <KeyCap label="ESC" size="xs" />
+                  </button>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input
+                    ref={awardTitleInputRef}
                     data-nav-item="true"
                     type="text"
                     required
@@ -435,9 +510,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
             </div>
           </div>
         </section>
+        </RevealBlock>
 
         {/* Right: Quick Missions Snapshot */}
-        <section className="lg:col-span-5 bg-[#171b42] border border-[#2b3268] p-6 flex flex-col justify-between space-y-5">
+        <RevealBlock order={6} className="lg:col-span-5 flex">
+        <section className="w-full bg-[#14173c]/75 backdrop-blur-sm border border-white/15 p-6 flex flex-col justify-between space-y-5">
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
@@ -507,12 +584,20 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigateTab }) => 
           </div>
 
           <div className="pt-4 border-t border-[#252b5c] flex items-center justify-between text-xs text-[#848cc4]">
-            <span>Atalho rápido: teclas Q e E trocam de aba</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span>Abas:</span>
+              <KeyCap label="Q" size="xs" />
+              <KeyCap label="E" size="xs" />
+              <span className="ml-2">Perfil:</span>
+              <KeyCap label="1" size="xs" />
+              <KeyCap label="2" size="xs" />
+            </span>
             <span className="font-mono text-[#a3ace6]">
               {activePartner === 'partnerA' ? partnerAName : partnerBName}
             </span>
           </div>
         </section>
+        </RevealBlock>
       </div>
     </div>
   );

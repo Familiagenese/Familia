@@ -1,5 +1,23 @@
 @import "tailwindcss";
 
+@property --bg-grad-tl {
+  syntax: '<color>';
+  initial-value: #121945;
+  inherits: true;
+}
+
+@property --bg-grad-mid {
+  syntax: '<color>';
+  initial-value: #241e57;
+  inherits: true;
+}
+
+@property --bg-grad-br {
+  syntax: '<color>';
+  initial-value: #3d2466;
+  inherits: true;
+}
+
 @layer base {
   :root {
     --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
@@ -26,7 +44,71 @@
   }
 }
 
-/* Keyboard navigation focus ring: white border with clear margin around focused controls */
+.olar-ambient-bg {
+  background: linear-gradient(
+    135deg,
+    var(--bg-grad-tl) 0%,
+    var(--bg-grad-mid) 50%,
+    var(--bg-grad-br) 100%
+  );
+  transition:
+    --bg-grad-tl 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    --bg-grad-mid 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    --bg-grad-br 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Gentle swaying palm tree animations */
+@keyframes palm-sway-left {
+  0%, 100% {
+    transform: rotate(-1.5deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(1.8deg) translateY(2px);
+  }
+}
+
+@keyframes palm-sway-right {
+  0%, 100% {
+    transform: rotate(1.6deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(-1.7deg) translateY(2px);
+  }
+}
+
+@keyframes palm-sway-alt {
+  0%, 100% {
+    transform: rotate(1.1deg);
+  }
+  50% {
+    transform: rotate(-1.4deg);
+  }
+}
+
+.palm-sway-slow {
+  transform-origin: 25% 100%;
+  animation: palm-sway-left 10s ease-in-out infinite;
+}
+
+.palm-sway-right {
+  transform-origin: 75% 100%;
+  animation: palm-sway-right 11.5s ease-in-out infinite;
+}
+
+.palm-sway-alt {
+  transform-origin: 55% 100%;
+  animation: palm-sway-alt 8.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palm-sway-slow,
+  .palm-sway-right,
+  .palm-sway-alt {
+    animation: none;
+  }
+}
+
+/* Keyboard navigation focus ring: white border with clear margin around focused content controls */
 body.keyboard-nav-active *:focus-visible,
 body.keyboard-nav-active [data-kbd-active="true"] {
   outline: 2px solid #ffffff !important;
