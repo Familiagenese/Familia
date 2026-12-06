@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Check, Copy, ExternalLink } from 'lucide-react';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { useOlar } from '../context/OlarContext';
 import { soundEngine } from '../utils/sound';
 
 export const LoginScreen: React.FC = () => {
-  const { user, workspace, authError, signInWithGoogle, completeAppLogin } = useOlar();
+  const { user, workspace, authError, authErrorCode, signInWithGoogle, completeAppLogin } = useOlar();
   const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const userInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -40,6 +43,20 @@ export const LoginScreen: React.FC = () => {
       }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const currentHostname = typeof window !== 'undefined' ? window.location.hostname : '';
+
+  const handleCopyDomain = async () => {
+    if (!currentHostname) return;
+    soundEngine.playSelect();
+    try {
+      await navigator.clipboard.writeText(currentHostname);
+      setCopiedDomain(true);
+      setTimeout(() => setCopiedDomain(false), 2000);
+    } catch {
+      // Clipboard blocked
     }
   };
 
@@ -102,9 +119,45 @@ export const LoginScreen: React.FC = () => {
           </div>
 
           {authError && (
-            <p className="text-xs text-rose-300 bg-rose-950/40 border border-rose-500/30 p-2.5 rounded-none">
-              {authError}
-            </p>
+            <div className="text-xs text-rose-200 bg-rose-950/50 border border-rose-500/35 p-3 rounded-none space-y-2.5">
+              <p>{authError}</p>
+              {authErrorCode === 'auth/unauthorized-domain' && currentHostname && (
+                <div className="pt-2 border-t border-rose-400/20 space-y-2">
+                  <div className="flex items-center justify-between gap-2 bg-[#121535] border border-[#2f3770] px-2.5 py-1.5">
+                    <code className="text-[11px] font-mono text-indigo-200 truncate">
+                      {currentHostname}
+                    </code>
+                    <button
+                      type="button"
+                      data-nav-item="true"
+                      onClick={handleCopyDomain}
+                      className="inline-flex items-center gap-1 text-[11px] text-white hover:text-indigo-200 shrink-0 cursor-pointer"
+                    >
+                      {copiedDomain ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-300" />
+                          Copiado
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          Copiar
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <a
+                    href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-indigo-200 hover:text-white underline underline-offset-4"
+                  >
+                    Abrir Domínios Autorizados no Firebase Console
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              )}
+            </div>
           )}
 
           <div className="pt-2 space-y-3">

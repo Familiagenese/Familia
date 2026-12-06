@@ -147,7 +147,7 @@ service cloud.firestore {
 
     // --- Collection Match Blocks ---
     match /workspaces/{workspaceId} {
-      allow get: if isSignedIn() && isValidId(workspaceId) && existing().ownerId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(workspaceId) && (workspaceId == request.auth.uid || (resource != null && existing().ownerId == request.auth.uid));
       allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
       allow create: if isSignedIn()
         && isValidId(workspaceId)

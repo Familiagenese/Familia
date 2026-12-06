@@ -52,6 +52,7 @@ interface OlarContextValue {
   awards: AwardItem[];
   loadingData: boolean;
   authError: string | null;
+  authErrorCode: string | null;
   signInWithGoogle: () => Promise<User | null>;
   completeAppLogin: (username: string, pin: string, userOverride?: User | null) => Promise<boolean>;
   logoutApp: () => Promise<void>;
@@ -85,11 +86,13 @@ export const OlarProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const [workspace, setWorkspace] = useState<WorkspaceConfig | null>(null);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
   const [missions, setMissions] = useState<Mission[]>([]);
   const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
   const [awards, setAwards] = useState<AwardItem[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
 
   const setActivePartner = (partner: PartnerKey) => {
     setActivePartnerState(partner);
@@ -102,6 +105,7 @@ export const OlarProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthReady(true);
       if (!fbUser) {
         setWorkspace(null);
+        setWorkspaceReady(false);
         setMissions([]);
         setTransactions([]);
         setAwards([]);
@@ -115,62 +119,91 @@ export const OlarProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Ensure workspace document exists once authenticated with verified email
   useEffect(() => {
     const uid = user?.uid;
-    if (!authReady || !uid || !user.emailVerified) return;
+    if (!authReady || !uid || !user.emailVerified) {
+      setWorkspaceReady(false);
+      return;
+    }
 
-    const ensureWorkspaceAndSubscribe = async () => {
+    let cancelled = false;
+    setWorkspaceReady(false);
+
+    const ensureWorkspace = async () => {
       setLoadingData(true);
       const wsPath = `workspaces/${uid}`;
       const wsRef = doc(db, 'workspaces', uid);
 
+      let exists = false;
       try {
         const snap = await getDoc(wsRef);
-        if (!snap.exists()) {
-          const displayFirst = user.displayName?.split(' ')[0] || 'Ana';
-          const initialWs: WorkspaceConfig = {
-            ownerId: uid,
-            coupleName: 'Nosso Lar',
-            partnerAName: displayFirst.slice(0, 50),
-            partnerBName: 'Parceiro',
-            partnerAUsername: displayFirst.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30) || 'parceiro1',
-            partnerBUsername: 'parceiro2',
-            partnerAPin: '',
-            partnerBPin: '',
-            soundEnabled: true,
-            keyboardHintsEnabled: true,
-            monthlyBudgetLimit: 5000,
-            awardsTitle: 'Copa da Casa',
-            statusLabel1: DEFAULT_STATUS_LABELS[0],
-            statusLabel2: DEFAULT_STATUS_LABELS[1],
-            statusLabel3: DEFAULT_STATUS_LABELS[2],
-            statusLabel4: DEFAULT_STATUS_LABELS[3],
-            statusLabel5: DEFAULT_STATUS_LABELS[4],
-            partnerAMissesCasa: 0,
-            partnerAMissesTrabalho: 0,
-            partnerAMissesEstudo: 0,
-            partnerAMissesFisico: 0,
-            partnerBMissesCasa: 0,
-            partnerBMissesTrabalho: 0,
-            partnerBMissesEstudo: 0,
-            partnerBMissesFisico: 0,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          };
-          await setDoc(wsRef, initialWs);
-        }
+        exists = snap.exists();
       } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, wsPath);
-      } finally {
+        if (!cancelled) handleFirestoreError(err, OperationType.GET, wsPath);
+        return;
+      }
+
+      if (!exists) {
+        const displayFirst = user.displayName?.split(' ')[0] || 'Ana';
+        const initialWs: WorkspaceConfig = {
+          ownerId: uid,
+          coupleName: 'Nosso Lar',
+          partnerAName: displayFirst.slice(0, 50),
+          partnerBName: 'Parceiro',
+          partnerAUsername:
+            displayFirst
+              .toLowerCase()
+              .replace(/[^a-z0-9]/g, '')
+              .slice(0, 30) || 'parceiro1',
+          partnerBUsername: 'parceiro2',
+          partnerAPin: '',
+          partnerBPin: '',
+          soundEnabled: true,
+          keyboardHintsEnabled: true,
+          monthlyBudgetLimit: 5000,
+          awardsTitle: 'Copa da Casa',
+          statusLabel1: DEFAULT_STATUS_LABELS[0],
+          statusLabel2: DEFAULT_STATUS_LABELS[1],
+          statusLabel3: DEFAULT_STATUS_LABELS[2],
+          statusLabel4: DEFAULT_STATUS_LABELS[3],
+          statusLabel5: DEFAULT_STATUS_LABELS[4],
+          partnerAMissesCasa: 0,
+          partnerAMissesTrabalho: 0,
+          partnerAMissesEstudo: 0,
+          partnerAMissesFisico: 0,
+          partnerBMissesCasa: 0,
+          partnerBMissesTrabalho: 0,
+          partnerBMissesEstudo: 0,
+          partnerBMissesFisico: 0,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        try {
+          await setDoc(wsRef, initialWs);
+        } catch (err) {
+          if (!cancelled) handleFirestoreError(err, OperationType.CREATE, wsPath);
+          return;
+        }
+      }
+
+      if (!cancelled) {
+        setWorkspaceReady(true);
         setLoadingData(false);
       }
     };
 
-    ensureWorkspaceAndSubscribe();
+    ensureWorkspace().catch((err) => {
+      setLoadingData(false);
+      setAuthError(err instanceof Error ? err.message : String(err));
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [authReady, user?.uid, user?.emailVerified, user?.displayName]);
 
-  // Real-time listeners gated on authReady and verified uid
+  // Real-time listeners gated on authReady, verified uid, and confirmed parent workspaceReady
   useEffect(() => {
     const uid = user?.uid;
-    if (!authReady || !uid || !user.emailVerified) return;
+    if (!authReady || !uid || !user.emailVerified || !workspaceReady) return;
 
     const wsRef = doc(db, 'workspaces', uid);
     const unsubWs = onSnapshot(
@@ -247,17 +280,33 @@ export const OlarProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubTx();
       unsubAwards();
     };
-  }, [authReady, user?.uid, user?.emailVerified]);
+  }, [authReady, user?.uid, user?.emailVerified, workspaceReady]);
 
   const signInWithGoogle = async (): Promise<User | null> => {
     setAuthError(null);
+    setAuthErrorCode(null);
     try {
       const res = await signInWithPopup(auth, googleProvider);
       soundEngine.playSuccess();
       return res.user;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Falha ao entrar com Google.';
-      setAuthError(msg);
+      const fbCode = (err as { code?: string })?.code || '';
+      const rawMsg = err instanceof Error ? err.message : 'Falha ao entrar com Google.';
+      if (fbCode === 'auth/unauthorized-domain' || rawMsg.includes('auth/unauthorized-domain')) {
+        setAuthErrorCode('auth/unauthorized-domain');
+        setAuthError(
+          `O domínio atual (${window.location.hostname}) precisa ser adicionado nos Domínios Autorizados do Firebase Authentication.`
+        );
+      } else if (fbCode === 'auth/popup-blocked' || rawMsg.includes('auth/popup-blocked')) {
+        setAuthErrorCode('auth/popup-blocked');
+        setAuthError('O navegador bloqueou o pop-up de login do Google. Permita pop-ups para este site e tente novamente.');
+      } else if (fbCode === 'auth/popup-closed-by-user' || rawMsg.includes('auth/popup-closed-by-user')) {
+        setAuthErrorCode('auth/popup-closed-by-user');
+        setAuthError('A janela de login do Google foi fechada antes da conclusão.');
+      } else {
+        setAuthErrorCode(fbCode || 'auth/error');
+        setAuthError(rawMsg);
+      }
       return null;
     }
   };
@@ -710,6 +759,7 @@ export const OlarProvider: React.FC<{ children: React.ReactNode }> = ({ children
         awards,
         loadingData,
         authError,
+        authErrorCode,
         signInWithGoogle,
         completeAppLogin,
         logoutApp,
